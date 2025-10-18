@@ -1,0 +1,261 @@
+
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mantra iGames Timer — Prototype</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#fff; --muted:#8b8f98; --accent:#0a84ff; --danger:#ff3b30;
+    --glass: rgba(255,255,255,0.6);
+  }
+  body{font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin:0; background:linear-gradient(180deg,#f3f5f9,#eef2f8); color:#111;}
+  header{background:var(--card); padding:14px 18px; display:flex; align-items:center; gap:12px; box-shadow:0 1px 0 rgba(0,0,0,0.05); position:sticky; top:0; z-index:10;}
+  .logo{font-weight:700; font-size:18px; color:var(--accent);}
+  .subtitle{font-size:13px; color:var(--muted); margin-left:6px;}
+  .container{padding:18px; max-width:980px; margin:0 auto;}
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px;}
+  .card{background:var(--card); border-radius:12px; padding:14px; box-shadow:0 6px 18px rgba(15,23,42,0.06);}
+  .unit-name{font-weight:700; font-size:16px; color:#111;}
+  .time{font-size:28px; margin-top:6px;}
+  .status{font-size:13px; color:var(--muted); margin-top:6px;}
+  .controls{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;}
+  button{border:0; padding:8px 12px; border-radius:10px; font-weight:600; cursor:pointer;}
+  .btn-primary{background:var(--accent); color:#fff;}
+  .btn-ghost{background:transparent; color:var(--accent); border:1px solid rgba(10,132,255,0.12);}
+  .btn-danger{background:var(--danger); color:#fff;}
+  .small{font-size:13px; padding:6px 10px; border-radius:9px;}
+  .row{display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap;}
+  .qr{display:block; text-align:center; margin-top:10px;}
+  .footer-note{font-size:13px; color:var(--muted); margin-top:12px;}
+  .top-actions{margin-left:auto; display:flex; gap:8px; align-items:center;}
+  .badge{background:var(--accent); color:#fff; padding:6px 10px; border-radius:999px; font-weight:700;}
+  .customer-view{max-width:480px;margin:18px auto;}
+  .center{display:flex; align-items:center; justify-content:center;}
+  .pill{padding:6px 10px; border-radius:999px; background:rgba(0,0,0,0.04);}
+  .big-time{font-size:48px; font-weight:700; margin-top:8px;}
+  .muted{color:var(--muted); font-size:14px;}
+  .link{color:var(--accent); text-decoration:none; font-weight:600;}
+  .notice{background:#fffbe6; padding:10px; border-radius:8px; color:#7a5a00; margin-bottom:10px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">MiG</div>
+  <div class="subtitle">Mantra iGames — Timer Prototype</div>
+  <div class="top-actions">
+    <div class="pill muted" id="clock"></div>
+    <button class="small btn-ghost" id="btn-export">Export CSV</button>
+    <button class="small btn-ghost" id="btn-reset">Reset All</button>
+  </div>
+</header>
+
+<div class="container" id="app">
+  <!-- If opened with ?unit=MiG01 show customer view -->
+</div>
+
+<script>
+// Configuration
+const UNITS = ["MiG01","MiG02","MiG03","MiG04","MiG05"];
+const PRICES = {hour:10000, p3:25000, p5:40000}; // in IDR
+
+// Utility timer storage
+function storageKey(unit){return "mantra_timer_" + unit;}
+function nowTs(){return Date.now();}
+function formatMs(ms){
+  if(ms<=0) return "00:00:00";
+  let s=Math.floor(ms/1000);
+  const h=Math.floor(s/3600); s%=3600; const m=Math.floor(s/60); const sec=s%60;
+  return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0')+":"+String(sec).padStart(2,'0');
+}
+function saveUnitState(unit, state){ localStorage.setItem(storageKey(unit), JSON.stringify(state)); broadcastUpdate(unit); }
+function loadUnitState(unit){ const v=localStorage.getItem(storageKey(unit)); return v?JSON.parse(v):{status:"idle", end:0, start:0, package:"", price:0}; }
+function broadcastUpdate(unit){ try{ localStorage.setItem("mantra_broadcast_"+unit, Date.now()); }catch(e){} }
+function clearAll(){
+  UNITS.forEach(u=>localStorage.removeItem(storageKey(u)));
+  UNITS.forEach(u=>broadcastUpdate(u));
+  renderAdmin();
+}
+
+// Clock in header
+function updateClock(){ document.getElementById('clock').innerText = new Date().toLocaleString(); }
+setInterval(updateClock,1000); updateClock();
+
+// Parse query
+const params = new URLSearchParams(location.search);
+const unitParam = params.get('unit');
+const isAdmin = params.get('admin') === '1' || params.get('admin') === 'true';
+
+// Render customer view
+function renderCustomer(unit){
+  const state = loadUnitState(unit);
+  document.getElementById('app').innerHTML = `
+    <div class="customer-view card">
+      <div class="center">
+        <div style="text-align:center;">
+          <div class="unit-name">${unit}</div>
+          <div class="muted">Mantra iGames — Rental iPhone</div>
+          <div class="big-time" id="cust-time">${formatMs(Math.max(0, state.end - Date.now()))}</div>
+          <div class="muted" id="cust-status">${state.status==='idle'?'Status: Idle': 'Status: '+state.status}</div>
+          <div class="row center">
+            <div class="pill">Harga: Rp ${state.price?state.price.toLocaleString():'-'} </div>
+            <a class="link" href="?">Kembali ke Dashboard</a>
+          </div>
+          <div class="footer-note">QR / Link ini bisa diprint; untuk realtime cross-device butuh hosting (lihat catatan admin).</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+// Admin UI
+function renderAdmin(){
+  const app=document.getElementById('app');
+  let html = `<div style="max-width:980px;margin:0 auto;"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;"><div style="font-weight:700;font-size:18px">Admin Dashboard</div><div class="muted">Units: ${UNITS.length}</div></div><div class="grid">`;
+  UNITS.forEach(unit=>{
+    const s = loadUnitState(unit);
+    const remaining = Math.max(0, s.end - Date.now());
+    let status = s.status;
+    if(status==='idle' && remaining>0) status='active';
+    html += `<div class="card" id="card-${unit}">
+      <div class="unit-name">${unit}</div>
+      <div class="time" id="${unit}-time">${formatMs(remaining)}</div>
+      <div class="status" id="${unit}-status">Status: ${status}</div>
+      <div class="controls">
+        <button class="btn-primary" onclick="startPack('${unit}','hour')">Start 1h (Rp ${PRICES.hour.toLocaleString()})</button>
+        <button class="btn-primary" onclick="startPack('${unit}','p3')">Start 3h (Rp ${PRICES.p3.toLocaleString()})</button>
+        <button class="btn-primary" onclick="startPack('${unit}','p5')">Start 5h (Rp ${PRICES.p5.toLocaleString()})</button>
+      </div>
+      <div class="row">
+        <button class="btn-ghost small" onclick="pauseUnit('${unit}')">Pause</button>
+        <button class="btn-ghost small" onclick="resumeUnit('${unit}')">Resume</button>
+        <button class="btn-danger small" onclick="stopUnit('${unit}')">Stop</button>
+        <button class="small btn-ghost" onclick="openQR('${unit}')">Open QR</button>
+      </div>
+      <div class="qr">Link: <a class="link" href="?unit=${unit}" target="_blank">?unit=${unit}</a></div>
+    </div>`;
+  });
+  html += `</div><div class="footer-note card" style="margin-top:12px;">
+    <div><strong>Catatan:</strong> Prototype ini menyimpan data di browser (localStorage). Untuk <em>real-time cross-device</em> (pelanggan di HP lain melihat waktu update otomatis), butuh host (misal: GitHub Pages) atau server singkat untuk sinkronisasi. Jika mau, saya bisa bantu langkah hostingnya.</div>
+    <div style="margin-top:8px;"><strong>Shortcuts:</strong> Export CSV, Reset All, dan tiap unit punya QR/link (misal scan link ?unit=MiG01).</div>
+  </div></div>`;
+  app.innerHTML = html;
+}
+
+// Timer loop to update UI every second
+function tick(){
+  UNITS.forEach(unit=>{
+    const s=loadUnitState(unit);
+    const remaining = Math.max(0,s.end - Date.now());
+    const timeEl = document.getElementById(unit+'-time');
+    const statusEl = document.getElementById(unit+'-status');
+    if(timeEl) timeEl.innerText = formatMs(remaining);
+    if(statusEl) statusEl.innerText = "Status: " + (s.status==='idle' && remaining>0 ? 'active' : s.status);
+    // Auto-stop when time up
+    if(s.status!=='idle' && remaining<=0){
+      s.status='finished';
+      s.end=0;
+      saveUnitState(unit,s);
+    }
+    // If customer view open, update that too
+    if(unitParam===unit){
+      const el = document.getElementById('cust-time');
+      const st = loadUnitState(unit);
+      if(el) el.innerText = formatMs(Math.max(0, st.end - Date.now()));
+      const stEl = document.getElementById('cust-status');
+      if(stEl) stEl.innerText = st.status==='idle'?'Status: Idle':'Status: '+st.status;
+    }
+  });
+}
+setInterval(tick,1000);
+
+// Actions
+function startPack(unit, pack){
+  const s = loadUnitState(unit);
+  let durationMs = 0; let price = 0;
+  if(pack==='hour'){ durationMs = 1*60*60*1000; price=PRICES.hour; }
+  if(pack==='p3'){ durationMs = 3*60*60*1000; price=PRICES.p3; }
+  if(pack==='p5'){ durationMs = 5*60*60*1000; price=PRICES.p5; }
+  s.start = Date.now();
+  s.end = s.start + durationMs;
+  s.status = 'active';
+  s.package = pack;
+  s.price = price;
+  saveUnitState(unit,s);
+  renderAdmin();
+}
+function pauseUnit(unit){
+  const s = loadUnitState(unit);
+  if(s.status==='active' && s.end>0){
+    s.remaining = s.end - Date.now();
+    s.status='paused';
+    s.end = 0;
+    saveUnitState(unit,s);
+    renderAdmin();
+  }
+}
+function resumeUnit(unit){
+  const s = loadUnitState(unit);
+  if(s.status==='paused' && s.remaining>0){
+    s.start = Date.now();
+    s.end = s.start + s.remaining;
+    delete s.remaining;
+    s.status='active';
+    saveUnitState(unit,s);
+    renderAdmin();
+  }
+}
+function stopUnit(unit){
+  if(!confirm('Stop & clear timer for '+unit+' ?')) return;
+  const s={status:'idle', end:0, start:0, package:'', price:0};
+  saveUnitState(unit,s);
+  renderAdmin();
+}
+function openQR(unit){
+  const url = location.origin + location.pathname + '?unit=' + unit;
+  // fallback for file:// where origin is "null"
+  const fallback = location.href.split('?')[0] + '?unit=' + unit;
+  const final = (location.origin==='null' || !location.origin) ? fallback : url;
+  window.open(final, '_blank');
+}
+
+// Export CSV
+document.getElementById('btn-export').addEventListener('click', ()=>{
+  let rows = [['Unit','Status','Start','End','Package','Price']];
+  UNITS.forEach(u=>{
+    const s=loadUnitState(u);
+    rows.push([u, s.status, s.start?new Date(s.start).toLocaleString():'', s.end?new Date(s.end).toLocaleString():'', s.package, s.price]);
+  });
+  const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mantra_timers.csv';
+  a.click();
+});
+
+// Reset
+document.getElementById('btn-reset').addEventListener('click', ()=>{ if(confirm('Reset semua timer?')) clearAll(); });
+
+// Listen for storage broadcasts to re-render admin (sync across tabs on same origin)
+window.addEventListener('storage', (e)=>{
+  if(e.key && e.key.startsWith('mantra_broadcast_')){
+    renderAdmin();
+  }
+});
+
+// Initial setup: ensure keys exist
+UNITS.forEach(u=>{
+  const key = storageKey(u);
+  if(!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({status:'idle', end:0, start:0, package:'', price:0}));
+});
+
+// Render either customer or admin
+if(unitParam){
+  renderCustomer(unitParam);
+}else{
+  renderAdmin();
+}
+</script>
+</body>
+</html>
